@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>XSCAN Prototype</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>XSCAN — Prototype</h1>
+    <p class="subtitle">Upload file, take a photo, or test the UI.</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Upload file</h2>
+      <input id="fileInput" type="file" accept="/" />
+      <div id="fileInfo" class="info"></div>
+    </section>
+
+    <section class="card">
+      <h2>Camera (take photo)</h2>
+      <video id="video" autoplay playsinline></video>
+      <canvas id="canvas" style="display:none;"></canvas>
+      <div class="controls">
+        <button id="startCamera">Start Camera</button>
+        <button id="takePhoto" disabled>Take Photo</button>
+        <button id="stopCamera" disabled>Stop Camera</button>
+      </div>
+      <div id="photoPreview" class="preview"></div>
+    </section>
+
+    <section class="card">
+      <h2>App action / Explanation</h2>
+      <textarea id="explain" placeholder="Explain what your app does (for the video script)"></textarea>
+      <button id="saveExplain">Save (local)</button>
+      <div id="status" class="info"></div>
+    </section>
+  </main>
+
+  <footer>
+    <small>Prototype • XSCAN</small>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
+
+
+
+:root{
+  --bg:#f6f8fb;
+  --card:#ffffff;
+  --accent:#0b72ff;
+  --muted:#666;
+}
+*{box-sizing:border-box;font-family:Inter,system-ui,Arial,Helvetica,sans-serif}
+body{
+  margin:0;
+  background:var(--bg);
+  color:#222;
+  padding:18px;
+}
+header{margin-bottom:12px}
+h1{margin:0;font-size:1.4rem}
+.subtitle{color:var(--muted);font-size:0.9rem;margin-top:2px}
+main{display:grid;gap:12px;max-width:900px;margin:0 auto}
+.card{
+  background:var(--card);
+  border-radius:12px;
+  padding:14px;
+  box-shadow:0 6px 18px rgba(20,20,40,0.04);
+}
+.controls{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+button{
+  background:var(--accent);
+  color:white;
+  border:none;
+  padding:8px 12px;
+  border-radius:8px;
+  cursor:pointer;
+}
+button[disabled]{opacity:0.45;cursor:default}
+video{width:100%;max-height:360px;background:#000;border-radius:8px}
+.preview img{max-width:200px;border-radius:8px;margin-top:8px}
+.info{color:var(--muted);margin-top:8px}
+textarea{width:100%;min-height:90px;padding:8px;border-radius:8px;border:1px solid #eee}
+footer{max-width:900px;margin:18px auto 0;color:var(--muted);text-align:center}
+
+// script.js - simple app logic (camera, file input, local save)
+const fileInput = document.getElementById('fileInput');
+const fileInfo = document.getElementById('fileInfo');
+const startBtn = document.getElementById('startCamera');
+const takeBtn = document.getElementById('takePhoto');
+const stopBtn = document.getElementById('stopCamera');
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const photoPreview = document.getElementById('photoPreview');
+const explain = document.getElementById('explain');
+const saveExplain = document.getElementById('saveExplain');
+const status = document.getElementById('status');
+
+let stream = null;
+
+fileInput.addEventListener('change', (e)=>{
+  const f = e.target.files[0];
+  if(!f){ fileInfo.textContent = 'No file selected'; return; }
+  fileInfo.textContent = Selected: ${f.name} — ${Math.round(f.size/1024)} KB;
+  // If you want to upload to server, attach here.
+});
+
+// Camera controls
+async function startCamera(){
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:true, audio:false});
+    video.srcObject = stream;
+    takeBtn.disabled = false;
+    stopBtn.disabled = false;
+    startBtn.disabled = true;
+    status.textContent = 'Camera started';
+  }catch(err){
+    console.error(err);
+    alert('Could not start camera: ' + err.message);
+  }
+}
+
+function stopCamera(){
+  if(stream){
+    stream.getTracks().forEach(t=>t.stop());
+    video.srcObject = null;
+    stream = null;
+  }
+  takeBtn.disabled = true;
+  stopBtn.disabled = true;
+  startBtn.disabled = false;
+  status.textContent = 'Camera stopped';
+}
+
+function takePhoto(){
+  if(!stream){ alert('Start camera first'); return; }
+  const w = video.videoWidth;
+  const h = video.videoHeight;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, w, h);
+  const dataUrl = canvas.toDataURL('image/png', 0.9);
+  showPreview(dataUrl);
+  // dataUrl can be uploaded or saved locally as file
+}
+
+function showPreview(dataUrl){
+  photoPreview.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  photoPreview.appendChild(img);
+  status.textContent = 'Photo captured';
+}
+
+startBtn.addEventListener('click', startCamera);
+stopBtn.addEventListener('click', stopCamera);
+takeBtn.addEventListener('click', takePhoto);
+
+// Save explanation to localStorage
+saveExplain.addEventListener('click', ()=>{
+  const text = explain.value.trim();
+  if(!text){ status.textContent = 'Write something first'; return; }
+  localStorage.setItem('xscan_explain', text);
+  status.textContent = 'Saved locally';
+});
+
+// On load populate explanation if any
+window.addEventListener('load', ()=>{
+  const saved = localStorage.getItem('xscan_explain');
+  if(saved) explain.value = saved;
+});
